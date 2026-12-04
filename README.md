@@ -6,6 +6,8 @@ tql (pronounced *TEE-kwuhl*, like sequel) is a database client for the terminal,
 for MySQL, MariaDB, PostgreSQL, SQL Server and SQLite, and the hosted databases
 that speak their protocol. It is written in Rust and ships as one file.
 
+Built by [Karl Murray](https://karlm.dev), a Laravel developer in Cypress, TX.
+
 ## Why
 
 The database is the part of the job you cannot see. Everything else is in the
