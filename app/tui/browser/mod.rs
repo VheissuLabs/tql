@@ -493,10 +493,7 @@ impl Tui for Browser {
             self.load(keep_cursor);
             return true;
         }
-        if self.fade_status(Instant::now()) {
-            return true;
-        }
-        false
+        self.fade_status(Instant::now())
     }
 
     fn render(&mut self, frame: &mut Frame) {
