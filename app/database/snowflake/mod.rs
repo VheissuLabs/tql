@@ -1104,6 +1104,7 @@ impl Database for Snowflake {
                 let present = |value: Option<String>| value.filter(|value| !value.is_empty());
                 let (kind, full_type) = typed(row[1].as_deref().unwrap_or_default());
                 Column {
+                    allowed: None,
                     name: row[0].take().unwrap_or_default(),
                     type_name: kind.to_lowercase(),
                     nullable: row[2].as_deref() != Some("NOT_NULL"),

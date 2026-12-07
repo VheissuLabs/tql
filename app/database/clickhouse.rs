@@ -522,6 +522,7 @@ impl Database for ClickHouse {
                 let kind = row[2].take().unwrap_or_default();
                 let expression = row[3].take().filter(|expression| !expression.is_empty());
                 Column {
+                    allowed: None,
                     name: row[0].take().unwrap_or_default(),
                     type_name: unwrapped(unwrapped(&full_type))
                         .split('(')

@@ -20,7 +20,14 @@ impl Browser {
     }
 
     pub(in crate::tui::browser) fn editing_offers(&self) -> Option<Vec<(String, &'static str)>> {
+        let picking = self.edits.pick.is_some()
+            || self
+                .edits
+                .form
+                .as_ref()
+                .is_some_and(|form| form.pick.is_some());
         let offers: &[(&str, &'static str)] = match (&self.edits.form, &self.edits.value) {
+            _ if picking => &[("↵", "Pick"), ("esc", "Cancel")],
             (Some(form), _) if form.editor.is_some() => {
                 &[("↵", "Keep"), ("tab", "Next"), ("esc", "Put back")]
             }
@@ -51,6 +58,10 @@ impl Browser {
 
     pub(in crate::tui::browser) fn editing_status(&self, width: usize) -> Option<Line<'static>> {
         let (heading, hint) = match (&self.edits.form, &self.edits.value) {
+            (None, None) if let Some(pick) = &self.edits.pick => (
+                format!("picking {}", pick.column),
+                format!("   {}", pick.hint()),
+            ),
             (Some(form), _) => (
                 if form.adds() {
                     "new row"
@@ -196,6 +207,13 @@ impl Browser {
                 };
                 draw_view(frame, &view, room, frame_height);
             }
+            if let Some(pick) = &form.pick {
+                pick.draw_modal(frame.buffer_mut(), frame_width, frame_height);
+            }
+        }
+
+        if let Some(pick) = &self.edits.pick {
+            pick.draw_modal(frame.buffer_mut(), frame_width, frame_height);
         }
     }
 

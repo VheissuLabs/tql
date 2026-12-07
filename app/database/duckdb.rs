@@ -8,10 +8,10 @@ use serde_json::{Map, Number, json};
 
 use super::lexed::writing_word;
 use super::{
-    Column, Database, Filters, ForeignKey, Index, Kind, Outcome, Page, Scalar, Scalars, Sort,
-    Table, Values, delete_statement, insert_statement, is_read_only, keyed, outcome_or_affected,
-    quote_double, refused, select_page, shown_delete, shown_insert, shown_update,
-    single_column_keys, update_statement,
+    Allowed, Column, Database, Filters, ForeignKey, Index, Kind, Outcome, Page, Scalar, Scalars,
+    Sort, Table, Values, delete_statement, insert_statement, is_read_only, keyed,
+    outcome_or_affected, quote_double, refused, select_page, shown_delete, shown_insert,
+    shown_update, single_column_keys, update_statement,
 };
 use crate::store::Connection;
 
@@ -438,6 +438,7 @@ impl Database for Duck {
                         .as_deref()
                         .is_some_and(|default| default.starts_with("nextval(")),
                     default,
+                    allowed: Allowed::listed_in(&full_type),
                     full_type: full_type.to_lowercase(),
                     collation: None,
                     comment: None,

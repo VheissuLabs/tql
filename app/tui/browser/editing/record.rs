@@ -69,6 +69,9 @@ impl Browser {
         let Some(form) = self.edits.form.as_mut() else {
             return;
         };
+        if form.pick.is_some() {
+            return form.pick_key(key);
+        }
         if form.editor.is_some() {
             self.type_into_field(key);
             return;

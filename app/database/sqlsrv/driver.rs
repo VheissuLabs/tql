@@ -262,6 +262,7 @@ impl Database for SqlServer {
                 };
                 let expression = row[9].take().filter(|expression| !expression.is_empty());
                 Column {
+                    allowed: None,
                     name: row[0].take().unwrap_or_default(),
                     type_name,
                     full_type,

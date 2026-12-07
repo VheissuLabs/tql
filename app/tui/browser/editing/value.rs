@@ -12,33 +12,46 @@ impl Browser {
         } else {
             self.why_read_only()
         };
-        let text = self
+        let held = self
             .raw
             .get(self.row_index)
             .and_then(|row| row.get(self.column_index))
             .cloned()
-            .flatten()
-            .unwrap_or_default();
-        let json = json::looks_like_json(Some(&text));
-        let mut buffer = QueryEditor::holding(&if json { json::pretty(&text) } else { text });
-        if json {
-            buffer.move_to_start();
-        }
+            .flatten();
         let column = self
             .headers
             .get(self.column_index)
             .cloned()
             .unwrap_or_default();
-        let column_type = self
+        let described = self
             .columns()
             .into_iter()
-            .find(|candidate| candidate.name == column)
-            .map(|candidate| candidate.type_name);
+            .find(|candidate| candidate.name == column);
+
+        if reason.is_none()
+            && let Some(described) = &described
+            && let Some(allowed) = &described.allowed
+        {
+            self.edits.pick = Some(Pick::new(
+                &column,
+                allowed,
+                described.nullable,
+                Some(held.as_deref()),
+            ));
+            return;
+        }
+
+        let text = held.unwrap_or_default();
+        let json = json::looks_like_json(Some(&text));
+        let mut buffer = QueryEditor::holding(&if json { json::pretty(&text) } else { text });
+        if json {
+            buffer.move_to_start();
+        }
 
         self.edits.value = Some(ValueEditor {
             buffer,
             column,
-            column_type,
+            column_type: described.map(|candidate| candidate.type_name),
             json,
             reason,
             anchor: None,
@@ -49,8 +62,27 @@ impl Browser {
     pub(in crate::tui::browser) fn type_into_edits(&mut self, key: Key) {
         if self.edits.form.is_some() {
             self.type_into_form(key);
+        } else if self.edits.pick.is_some() {
+            self.type_into_pick(key);
         } else if self.edits.value.is_some() {
             self.type_into_value(key);
+        }
+    }
+
+    fn type_into_pick(&mut self, key: Key) {
+        let Some(pick) = self.edits.pick.as_mut() else {
+            return;
+        };
+        match pick.handle(key) {
+            Picked::Open => {}
+            Picked::Cancelled => {
+                self.edits.pick = None;
+                self.say("edit cancelled");
+            }
+            Picked::Chosen(value) => {
+                self.edits.pick = None;
+                self.keep_value(value);
+            }
         }
     }
 
@@ -157,9 +189,11 @@ impl Browser {
             (false, true) => now::for_type(value.column_type.as_deref()),
             (false, false) => typed,
         };
-        let kept = (!typed.is_empty()).then_some(typed);
         self.edits.value = None;
+        self.keep_value((!typed.is_empty()).then_some(typed));
+    }
 
+    fn keep_value(&mut self, kept: Option<String>) {
         let Some(column) = self.headers.get(self.column_index).cloned() else {
             self.say("nothing to save");
             return;
@@ -189,6 +223,9 @@ impl Browser {
         if let Some(form) = self.edits.form.as_mut() {
             form.paste(text);
             return;
+        }
+        if let Some(pick) = self.edits.pick.as_mut() {
+            return pick.paste(text);
         }
         if let Some(value) = self.edits.value.as_mut()
             && value.editable()

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::{Database, Page, Table, split_list};
+use super::{Allowed, Database, Page, Table, split_list};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Column {
@@ -13,6 +13,7 @@ pub struct Column {
     pub collation: Option<String>,
     pub comment: Option<String>,
     pub generation: Option<Generation>,
+    pub allowed: Option<Allowed>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

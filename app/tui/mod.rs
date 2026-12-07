@@ -19,6 +19,7 @@ pub mod keymap;
 pub mod keys;
 pub(crate) mod now;
 mod palette;
+mod pick;
 mod picker;
 mod record_form;
 mod schema;

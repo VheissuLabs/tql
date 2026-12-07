@@ -6,8 +6,9 @@ use super::chrome::theme;
 use super::editor::QueryEditor;
 use super::json;
 use super::now;
+use super::pick::{Pick, Picked};
 use super::text::{pad, truncate, width, window};
-use crate::database::{Column, ColumnDefault, Named, Values};
+use crate::database::{Allowed, Column, ColumnDefault, Named, Values};
 use crate::settings;
 
 pub const WIDTH: usize = 76;
@@ -22,6 +23,7 @@ pub struct Field {
     pub nullable: bool,
     pub hint: String,
     pub read_only: bool,
+    pub allowed: Option<Allowed>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +44,7 @@ pub struct RecordForm {
     pub insert_at: Option<usize>,
     pub index: usize,
     pub editor: Option<QueryEditor>,
+    pub pick: Option<Pick>,
     pub expanded: bool,
     pub json: bool,
     pub error: Option<String>,
@@ -61,6 +64,7 @@ impl RecordForm {
             insert_at: None,
             index: 0,
             editor: None,
+            pick: None,
             expanded: false,
             json: false,
             error: None,
@@ -201,6 +205,16 @@ impl RecordForm {
             ));
             return;
         }
+        if let Some(allowed) = &field.allowed {
+            let current = match self.state(&field.name) {
+                State::Untouched => None,
+                State::Null => Some(None),
+                State::Value => Some(self.value(&field.name)),
+            };
+            self.pick = Some(Pick::new(&field.name, allowed, field.nullable, current));
+            self.error = None;
+            return;
+        }
 
         let text = self.value(&field.name).unwrap_or_default().to_string();
         self.json = json::looks_like_json(Some(&text));
@@ -211,6 +225,22 @@ impl RecordForm {
         }
         self.editor = Some(editor);
         self.error = None;
+    }
+
+    pub fn pick_key(&mut self, key: Key) {
+        let Some(pick) = self.pick.as_mut() else {
+            return;
+        };
+        match pick.handle(key) {
+            Picked::Open => {}
+            Picked::Cancelled => self.pick = None,
+            Picked::Chosen(value) => {
+                let name = self.current().name.clone();
+                self.values.put(&name, value);
+                self.pick = None;
+                self.move_by(1);
+            }
+        }
     }
 
     pub fn type_key(&mut self, key: Key) {
@@ -224,6 +254,9 @@ impl RecordForm {
     }
 
     pub fn paste(&mut self, text: &str) {
+        if let Some(pick) = self.pick.as_mut() {
+            return pick.paste(text);
+        }
         let Some(editor) = self.editor.as_mut() else {
             return;
         };
@@ -442,6 +475,7 @@ fn field(column: &Column, hint: String, read_only: bool) -> Field {
         nullable: column.nullable,
         hint,
         read_only,
+        allowed: column.allowed.clone(),
     }
 }
 

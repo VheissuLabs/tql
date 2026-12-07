@@ -5,6 +5,7 @@ use crate::database::{self, Column, Named, Values};
 use crate::tui::editor::QueryEditor;
 use crate::tui::grid::Tone;
 use crate::tui::history::{self, Execution};
+use crate::tui::pick::{Pick, Picked};
 use crate::tui::record_form::RecordForm;
 use crate::tui::value_editor::ValueView;
 use crate::tui::{json, now};
@@ -23,6 +24,7 @@ pub struct Edits {
     pub updates: Vec<(String, Values)>,
     pub inserts: Vec<Values>,
     value: Option<ValueEditor>,
+    pick: Option<Pick>,
     form: Option<RecordForm>,
     viewer: Option<(Area, usize)>,
 }
@@ -77,7 +79,7 @@ impl Edits {
     }
 
     pub(super) fn captures_keys(&self) -> bool {
-        self.value.is_some() || self.form.is_some()
+        self.value.is_some() || self.pick.is_some() || self.form.is_some()
     }
 
     pub(super) fn forget(&mut self) {

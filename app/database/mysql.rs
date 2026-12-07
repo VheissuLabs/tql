@@ -12,8 +12,8 @@ use mysql::{Conn, DriverError, OptsBuilder, QueryResult, Value};
 use super::schema::keys_by_table;
 use super::tls::{Mode, Tls};
 use super::{
-    Column, Database, Filters, ForeignKey, Generation, Index, Kind, Outcome, Page, Scalar, Scalars,
-    Sort, Values, delete_statement, insert_statement, keyed, outcome_or_affected, refused,
+    Allowed, Column, Database, Filters, ForeignKey, Generation, Index, Kind, Outcome, Page, Scalar,
+    Scalars, Sort, Values, delete_statement, insert_statement, keyed, outcome_or_affected, refused,
     select_page, shown_delete, shown_insert, shown_update, single_column_keys, split_list,
     update_statement,
 };
@@ -561,10 +561,12 @@ impl Database for MySql {
             .into_iter()
             .map(|mut row| {
                 let expression = row[7].take().filter(|expression| !expression.is_empty());
+                let full_type = row[2].take().unwrap_or_default();
                 Column {
                     name: row[0].take().unwrap_or_default(),
                     type_name: row[1].take().unwrap_or_default(),
-                    full_type: row[2].take().unwrap_or_default(),
+                    allowed: Allowed::listed_in(&full_type),
+                    full_type,
                     collation: row[3].take(),
                     nullable: row[4].as_deref() == Some("YES"),
                     default: row[5].take(),

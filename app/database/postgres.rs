@@ -15,8 +15,8 @@ use tokio_postgres_rustls::MakeRustlsConnect;
 use super::schema::{fill, keys_by_schema};
 use super::tls::Tls;
 use super::{
-    Column, Database, Filters, ForeignKey, Generation, Index, Kind, Outcome, Page, Sort, Values,
-    delete_statement, insert_statement, keyed, outcome_or_affected, quote_double, refused,
+    Allowed, Column, Database, Filters, ForeignKey, Generation, Index, Kind, Outcome, Page, Sort,
+    Values, delete_statement, insert_statement, keyed, outcome_or_affected, quote_double, refused,
     select_page, shown_delete, shown_insert, shown_update, single_column_keys, split_list,
     update_statement,
 };
@@ -213,6 +213,10 @@ fn user_or_yours(username: Option<&str>) -> String {
         .map(String::from)
         .or_else(|| std::env::var("USER").ok().filter(|user| !user.is_empty()))
         .unwrap_or_else(|| "postgres".to_string())
+}
+
+fn enumerated(labels: Option<String>) -> Option<Allowed> {
+    Allowed::one_of(serde_json::from_str(&labels?).ok()?)
 }
 
 fn literal(value: Option<&str>) -> String {
@@ -509,7 +513,9 @@ impl Database for Postgres {
                  (select tc.collcollate from pg_catalog.pg_collation tc where tc.oid = a.attcollation) as collation, \
                  not a.attnotnull as nullable, \
                  (select pg_get_expr(adbin, adrelid) from pg_attrdef where c.oid = pg_attrdef.adrelid and pg_attrdef.adnum = a.attnum) as default, \
-                 a.attgenerated as generated, col_description(c.oid, a.attnum) as comment \
+                 a.attgenerated as generated, col_description(c.oid, a.attnum) as comment, \
+                 case when t.typtype = 'e' then array_to_json(array(select e.enumlabel from pg_enum e \
+                 where e.enumtypid = t.oid order by e.enumsortorder))::text end as allowed \
                  from pg_attribute a, pg_class c, pg_type t, pg_namespace n \
                  where c.relname = ? and n.nspname = ? and a.attnum > 0 and a.attrelid = c.oid \
                  and a.atttypid = t.oid and n.oid = c.relnamespace order by a.attnum",
@@ -530,6 +536,7 @@ impl Database for Postgres {
                         .as_deref()
                         .is_some_and(|default| default.starts_with("nextval(")),
                     comment: row[7].take(),
+                    allowed: enumerated(row[8].take()),
                     default: default.clone().filter(|_| generated.is_none()),
                     generation: generated.map(|kind| Generation {
                         kind: match kind.as_str() {
@@ -602,7 +609,16 @@ fn truthy(value: &Option<String>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{escaped_literal, user_or_yours};
+    use super::{enumerated, escaped_literal, user_or_yours};
+
+    #[test]
+    fn reads_enum_labels_in_their_sort_order_and_nothing_for_other_types() {
+        let allowed = enumerated(Some(r#"["sad","it's \"fine\"","happy"]"#.to_string())).unwrap();
+        assert_eq!(allowed.values, ["sad", "it's \"fine\"", "happy"]);
+        assert!(!allowed.many);
+        assert_eq!(enumerated(None), None);
+        assert_eq!(enumerated(Some("[]".to_string())), None);
+    }
 
     #[test]
     fn connects_as_you_when_no_username_is_set() {

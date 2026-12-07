@@ -1,3 +1,4 @@
+mod allowed;
 pub mod clickhouse;
 mod column_default;
 mod duckdb;
@@ -23,6 +24,7 @@ use std::sync::LazyLock;
 use anyhow::{anyhow, bail};
 use regex::Regex;
 
+pub use allowed::Allowed;
 pub use column_default::ColumnDefault;
 pub use exporter::{Exported, Exporter, Scalar, Scalars, real_text as exporter_real_text};
 pub use table::{Table, split_name};

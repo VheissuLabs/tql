@@ -96,6 +96,37 @@ primary key is shown but not editable, because it is how tql names the row.
 `esc` closes the form. If you changed something it asks first: `esc` again throws
 the changes away, any other key keeps you in the form.
 
+### Enums
+
+An enum column is picked rather than typed, both with `e` on a cell and with `↵`
+on a field in the form. The list holds the column's values in the order they
+were declared, with the current one marked `●`, and `NULL` at the end if the
+column takes it:
+
+```
+╭─ feeling  ·  one of ──────────────────────────╮
+│                                               │
+│  /                                            │
+│                                               │
+│    sad                                        │
+│  ● ok                                         │
+│    happy                                      │
+│    NULL                                       │
+│                                               │
+│  ↑↓ move  type to filter  ↵ pick  esc cancel  │
+╰───────────────────────────────────────────────╯
+```
+
+`↑↓` move and typing narrows the list. With `sql_editor = "vim"`, `j`/`k` move,
+`g`/`G` jump to the ends and `/` starts the filter. A MySQL `set` takes several
+values: `space` picks or drops each one and `↵` keeps them. The values are read
+each time the list opens, so a value added to the type since tql started is
+there.
+
+This covers Postgres and DuckDB enums and MySQL and MariaDB `enum` and `set`.
+Other databases have no enum type. A `check` constraint that limits a column to a
+few values, and a Postgres array of an enum, are still typed.
+
 ### The time
 
 Any date, time or timestamp column takes **`ctrl+t`** while editing: it types the

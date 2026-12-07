@@ -98,6 +98,7 @@ pub(crate) fn columns_of(rows: Vec<Vec<Option<String>>>, created: &str) -> Vec<C
                 expression: generated_as(created, &name),
             });
             Column {
+                allowed: None,
                 type_name: declared
                     .trim_start_matches('(')
                     .split('(')
