@@ -2,7 +2,7 @@ use crate::terminal::prelude::*;
 use ratatui::buffer::Buffer;
 
 use super::chrome::{Island, Modal, theme};
-use super::text::{pad, truncate, window};
+use super::text::{pad, truncate, width, window};
 
 pub const WIDTH: u16 = 40;
 const ROWS: usize = 9;
@@ -13,6 +13,8 @@ pub struct Choice {
     pub index: usize,
     pub query: String,
     pub creates: bool,
+    pub marked: Vec<String>,
+    pub review_index: Option<usize>,
     pub colors: Vec<(String, String)>,
 }
 
@@ -28,6 +30,8 @@ impl Choice {
             index,
             query: String::new(),
             creates,
+            marked: Vec::new(),
+            review_index: None,
             colors: Vec::new(),
         }
     }
@@ -84,6 +88,9 @@ impl Choice {
     }
 
     pub fn type_key(&mut self, key: Key) {
+        if self.review_index.is_some() {
+            return;
+        }
         match key {
             Key::Char(character) => self.query.push(character),
             Key::Backspace | Key::Ctrl('h') => {
@@ -100,10 +107,47 @@ impl Choice {
     }
 
     pub fn draw_modal(&self, buffer: &mut Buffer, frame_width: u16, frame_height: u16) {
-        let width = frame_width.saturating_sub(4).min(WIDTH);
+        let limit = frame_width.saturating_sub(4);
+        if let Some(index) = self.review_index {
+            let longest = self
+                .marked
+                .iter()
+                .map(|name| width(name))
+                .max()
+                .unwrap_or_default();
+            let dialog_width = (longest + 6).clamp(WIDTH as usize, u16::MAX as usize) as u16;
+            let dialog_width = dialog_width.min(limit);
+            let height = (self.marked.len().min(ROWS) as u16 + 4).min(frame_height);
+            let room = height.saturating_sub(4) as usize;
+            let start = window(index, self.marked.len(), room.max(1));
+            let mut content = vec![Line::raw("  Enter to drop permanently"), Line::raw("")];
+            for (at, name) in self.marked.iter().enumerate().skip(start).take(room) {
+                let text = format!(
+                    "  {}",
+                    truncate(name, dialog_width.saturating_sub(4) as usize)
+                );
+                content.push(if at == index {
+                    Line::styled(text, theme::selection())
+                } else {
+                    Line::raw(text)
+                });
+            }
+            let island = Island {
+                title: format!("DROP DATABASES?  {}/{}", index + 1, self.marked.len()),
+                content,
+                ..Island::default()
+            };
+            Modal::new(frame_width, 1, frame_height, dialog_width).draw(buffer, island, height);
+            return;
+        }
+        let width = limit.min(WIDTH);
         let height = self.rows();
         let island = Island {
-            title: self.title.clone(),
+            title: if self.marked.is_empty() {
+                self.title.clone()
+            } else {
+                format!("{} · {} marked", self.title, self.marked.len())
+            },
             content: self.content(
                 width.saturating_sub(2) as usize,
                 height.saturating_sub(2) as usize,
@@ -155,7 +199,13 @@ impl Choice {
                 pad(
                     &format!(
                         "  {}{}",
-                        if color.is_some() { "● " } else { "  " },
+                        if self.marked.contains(option) {
+                            "✓ "
+                        } else if color.is_some() {
+                            "● "
+                        } else {
+                            "  "
+                        },
                         truncate(option, width.saturating_sub(2))
                     ),
                     inner_width,

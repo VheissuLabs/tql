@@ -23,6 +23,7 @@ struct Ledger {
     dropped_from: Vec<String>,
     server_wide: Vec<String>,
     refuse: bool,
+    refuse_after: Option<usize>,
 }
 
 struct Server {
@@ -66,7 +67,7 @@ impl Database for Server {
             return Ok(Outcome::default());
         }
         if let Some(name) = statement.strip_prefix("drop database ") {
-            if ledger.refuse {
+            if ledger.refuse || ledger.refuse_after == Some(ledger.dropped.len()) {
                 bail!("database is being accessed by other users");
             }
             let unquoted = name.trim_matches('`').to_string();
@@ -523,5 +524,65 @@ fn creates_and_drops_where_the_server_makes_databases() {
     assert_eq!(
         ledger.borrow().server_wide,
         ["create database `kmstools`", "drop database `jobs`"]
+    );
+}
+
+#[test]
+fn reviews_marks_across_filters_and_only_drops_marked_databases() {
+    let (mut fake, ledger) = server(&["shop", "test_1", "test_2", "jobs"]);
+    fake.press("btest\t\t");
+    assert!(fake.screen().contains("2 marked"));
+    fake.press("\x15jobs");
+    fake.press(DROP);
+    let screen = fake.screen();
+    assert!(
+        screen.contains("DROP DATABASES") && screen.contains("test_1") && screen.contains("test_2"),
+        "{screen}"
+    );
+    fake.press(ESCAPE);
+    assert!(ledger.borrow().dropped.is_empty());
+    assert!(fake.screen().contains("2 marked"));
+    fake.press(DROP);
+    fake.press("\n");
+    assert_eq!(ledger.borrow().dropped, ["`test_1`", "`test_2`"]);
+    assert_eq!(fake.app.status(), "dropped 2 databases");
+}
+
+#[test]
+fn drops_active_last_from_an_unmarked_database() {
+    let (mut fake, ledger) = server(&["shop", "jobs", "keep"]);
+    fake.press("b\t\t");
+    fake.press(DROP);
+    fake.press("\n");
+    assert_eq!(ledger.borrow().dropped, ["`jobs`", "`shop`"]);
+    assert_eq!(ledger.borrow().dropped_from, ["keep", "keep"]);
+    assert_eq!(fake.app.databases.as_ref().unwrap().options, ["keep"]);
+}
+
+#[test]
+fn refuses_entire_batch_without_a_database_to_switch_to() {
+    let (mut fake, ledger) = server(&["shop", "jobs"]);
+    fake.press("b\t\t");
+    fake.press(DROP);
+    fake.press("\n");
+    assert!(ledger.borrow().dropped.is_empty());
+    assert!(fake.app.status().contains("no other database"));
+}
+
+#[test]
+fn stops_at_the_first_failed_drop_and_reports_progress() {
+    let (mut fake, ledger) = server(&["shop", "first", "second", "third"]);
+    ledger.borrow_mut().refuse_after = Some(1);
+    fake.press("bfir\t\x15sec\t\x15thi\t");
+    fake.press(DROP);
+    fake.press("\n");
+    assert_eq!(ledger.borrow().dropped, ["`first`"]);
+    assert_eq!(ledger.borrow().server_wide.len(), 2);
+    assert!(
+        fake.app
+            .problem
+            .as_deref()
+            .unwrap()
+            .contains("Dropped 1 of 3. Failed to drop second")
     );
 }

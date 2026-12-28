@@ -45,7 +45,36 @@ impl Browser {
         let Some(choice) = self.databases.as_mut() else {
             return;
         };
+        if let Some(index) = choice.review_index {
+            match key {
+                Key::Escape => choice.review_index = None,
+                Key::Up | Key::Ctrl('p') => choice.review_index = Some(index.saturating_sub(1)),
+                Key::Down | Key::Ctrl('n') => {
+                    choice.review_index = Some((index + 1).min(choice.marked.len() - 1))
+                }
+                Key::Enter => {
+                    let names = std::mem::take(&mut choice.marked);
+                    self.databases = None;
+                    if !self.refuse_database_change() {
+                        self.drop_names(names);
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
         match key {
+            Key::Tab if choice.creates && !choice.creating() => {
+                if let Some(name) = choice.selected() {
+                    if let Some(at) = choice.marked.iter().position(|item| item == &name) {
+                        choice.marked.remove(at);
+                    } else {
+                        choice.marked.push(name);
+                    }
+                    choice.move_by(true);
+                }
+            }
+            Key::Ctrl('d') if !choice.marked.is_empty() => choice.review_index = Some(0),
             Key::Escape => self.databases = None,
             Key::Up | Key::Ctrl('p') => choice.move_by(false),
             Key::Down | Key::Ctrl('n') => choice.move_by(true),
@@ -189,9 +218,16 @@ impl Browser {
             return;
         }
 
-        let in_use = self.active_database.as_deref() == Some(name.as_str());
-        if in_use {
-            let Some(step_aside) = self.somewhere_other_than(&name) else {
+        self.drop_names(vec![name]);
+    }
+
+    fn drop_names(&mut self, mut names: Vec<String>) {
+        let active = self
+            .active_database
+            .clone()
+            .filter(|name| names.contains(name));
+        if let Some(name) = &active {
+            let Some(step_aside) = self.somewhere_other_than(&names) else {
                 self.say(format!(
                     "tql is using {name} and there is no other database to drop it from"
                 ));
@@ -201,21 +237,38 @@ impl Browser {
                 self.fail(format!("{error:#}"), Vec::new(), REFUSED);
                 return;
             }
+            // Keep the original database available to restore on any failure.
+            names.sort_by_key(|item| item == name);
         }
 
-        let statement = format!("drop database {}", self.database.quote(&name));
-        if let Err(error) = self.run_on_server(&statement) {
-            if in_use {
-                let _ = self.database.use_database(&name);
+        for (done, name) in names.iter().enumerate() {
+            let statement = format!("drop database {}", self.database.quote(name));
+            if let Err(error) = self.run_on_server(&statement) {
+                if let Some(original) = &active {
+                    if self.database.use_database(original).is_err() {
+                        self.pick_after_dropping();
+                    }
+                }
+                self.fail(
+                    format!(
+                        "Dropped {done} of {}. Failed to drop {name}: {error:#}",
+                        names.len()
+                    ),
+                    Vec::new(),
+                    REFUSED,
+                );
+                return;
             }
-            self.fail(format!("{error:#}"), Vec::new(), REFUSED);
-            return;
         }
 
-        if in_use {
+        if active.is_some() {
             self.pick_after_dropping();
         }
-        self.say(format!("dropped {name}"));
+        if names.len() == 1 {
+            self.say(format!("dropped {}", names[0]));
+        } else {
+            self.say(format!("dropped {} databases", names.len()));
+        }
     }
 
     fn run_on_server(&mut self, statement: &str) -> anyhow::Result<()> {
@@ -247,9 +300,9 @@ impl Browser {
             .then(|| Choice::new("DATABASE", databases, "", !self.connection.read_only));
     }
 
-    fn somewhere_other_than(&mut self, name: &str) -> Option<String> {
+    fn somewhere_other_than(&mut self, names: &[String]) -> Option<String> {
         let saved = self.connection.database.clone().unwrap_or_default();
-        if !saved.is_empty() && saved != name {
+        if !saved.is_empty() && !names.contains(&saved) {
             return Some(saved);
         }
 
@@ -258,7 +311,7 @@ impl Browser {
             .databases()
             .unwrap_or_default()
             .into_iter()
-            .filter(|database| database != name)
+            .filter(|database| !names.contains(database))
             .collect();
         others
             .iter()

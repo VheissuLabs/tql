@@ -331,6 +331,11 @@ command line instead, so nothing is created until `↵` there
 off). `ctrl+d` on a database puts `:drop database` and its name on the command
 line, so nothing is dropped until `↵` there.
 
+To drop several databases, press `Tab` to toggle a mark and advance. Marks
+survive filtering. Press `ctrl+d` to review all marked names, use `↑↓` to scroll,
+then press `Enter` to drop them or `Esc` to return to the list. The active
+database goes last. A failure stops the batch and leaves earlier drops in effect.
+
 ## The key browser
 
 A Redis or Valkey connection opens the key browser.

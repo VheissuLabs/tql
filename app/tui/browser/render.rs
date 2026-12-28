@@ -38,10 +38,18 @@ impl Browser {
         if let Some(offers) = self.editing_offers() {
             return offers;
         }
-        if self.databases.as_ref().is_some_and(|choice| choice.creates) {
+        if let Some(choice) = self.databases.as_ref().filter(|choice| choice.creates) {
+            if choice.review_index.is_some() {
+                return vec![
+                    ("↑↓".into(), "Review"),
+                    ("↵".into(), "Drop marked"),
+                    ("esc".into(), "Back"),
+                ];
+            }
             return vec![
                 ("↑↓".into(), "Move"),
                 ("↵".into(), "Choose"),
+                ("tab".into(), "Mark"),
                 ("ctrl+d".into(), "Drop"),
                 ("esc".into(), "Cancel"),
             ];
