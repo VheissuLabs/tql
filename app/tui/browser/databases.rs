@@ -244,10 +244,10 @@ impl Browser {
         for (done, name) in names.iter().enumerate() {
             let statement = format!("drop database {}", self.database.quote(name));
             if let Err(error) = self.run_on_server(&statement) {
-                if let Some(original) = &active {
-                    if self.database.use_database(original).is_err() {
-                        self.pick_after_dropping();
-                    }
+                if let Some(original) = &active
+                    && self.database.use_database(original).is_err()
+                {
+                    self.pick_after_dropping();
                 }
                 self.fail(
                     format!(
